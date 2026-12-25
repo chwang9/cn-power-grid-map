@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>__PAGE_TITLE__</title>
+<script type="text/javascript">
+  window._TMapSecurityConfig = {
+    serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__',
+  };
+</script>
+<script src="https://map.qq.com/api/gljs?v=1.exp"></script>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: rgba(255,255,255,0.96);
+    --ink: #1c2530;
+    --muted: #64748b;
+    --line: #dfe4ea;
+    --accent: #1f5f99;
+    --y2015: #2b6cb0;
+    --y2020: #dd8b2c;
+    --y2025: #c53030;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", -apple-system, sans-serif;
+    color: var(--ink); background: var(--bg); }
+  #map { width:100%; height:100vh; }
+
+  .topbar {
+    position:absolute; top:0; left:0; right:0; z-index:2000;
+    height:56px; display:flex; align-items:center; gap:16px;
+    padding:0 20px; background:rgba(255,255,255,0.97); border-bottom:1px solid #d8dee6;
+    box-shadow:0 1px 10px rgba(15,35,60,0.05);
+  }
+  .title { font-size:16px; font-weight:600; letter-spacing:0.015em; white-space:nowrap; }
+  .title::before {
+    content:""; display:inline-block; width:3px; height:16px; margin-right:10px;
+    background:var(--accent); vertical-align:-3px; border-radius:2px;
+  }
+  .title span { font-weight:400; color:var(--muted); font-size:13px; margin-left:10px; }
+  .spacer { flex:1; }
+  .segmented { display:inline-flex; border:1px solid #d3dbe4; border-radius:6px; overflow:hidden; }
+  .segmented button {
+    border:0; background:#fff; color:#475569; font-size:12px; padding:7px 14px;
+    cursor:pointer; font-family:inherit; transition:background .15s,color .15s;
+  }
+  .segmented button + button { border-left:1px solid var(--line); }
+  .segmented button:hover { background:#f1f5f9; color:var(--ink); }
+  .segmented button.active { color:#fff; font-weight:600; }
+  .segmented button[data-year="compare"].active { background:#34495e; }
+  .segmented button[data-year="2015"].active { background:var(--y2015); }
+  .segmented button[data-year="2020"].active { background:var(--y2020); }
+  .segmented button[data-year="2025"].active { background:var(--y2025); }
+  .segmented.basemap button { padding:7px 10px; font-size:11px; }
+  .segmented.basemap button.active { background:#334155; }
+  .segmented.basemap button[data-base="satellite"].active { background:#1f5f99; }
+  .btn {
+    border:1px solid var(--line); background:#fff; color:var(--ink); font-size:12px;
+    padding:7px 11px; border-radius:5px; cursor:pointer; font-family:inherit;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .btn:hover { background:#f1f5f9; border-color:#cbd5e1; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.primary:hover { background:#194d7d; }
+  .dropdown { position:relative; }
+  .dropdown-menu {
+    display:none; position:absolute; right:0; top:34px; min-width:196px; z-index:2100;
+    background:#fff; border:1px solid var(--line); border-radius:6px;
+    box-shadow:0 6px 20px rgba(15,35,60,0.12); padding:5px;
+  }
+  .dropdown-menu.open { display:block; }
+  .dropdown-menu button {
+    display:block; width:100%; text-align:left; border:0; background:transparent;
+    padding:8px 10px; font-size:12px; color:var(--ink); cursor:pointer; border-radius:4px;
+    font-family:inherit;
+  }
+  .dropdown-menu button:hover { background:#f1f5f9; }
+  .dropdown-menu .hint { font-size:10px; color:var(--muted); padding:4px 10px 6px; }
+  .dropdown-menu .dl-sep { font-size:10px; font-weight:600; color:var(--muted); padding:6px 10px 2px; border-top:1px solid var(--line); margin-top:3px; }
+
+  .panel {
+    position:absolute; top:70px; left:16px; z-index:1500; width:282px;
+    background:var(--panel); border:1px solid #d8dee6; border-radius:8px;
+    box-shadow:0 4px 20px rgba(15,35,60,0.08); overflow:hidden;
+    max-height:calc(100vh - 150px); overflow-y:auto;
+  }
+  .panel.collapsed .panel-body, .panel.collapsed .legend,
+  .panel.collapsed .layers, .panel.collapsed .note { display:none; }
+  .panel-head {
+    padding:11px 14px; font-size:13px; font-weight:600; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; cursor:pointer;
+    user-select:none;
+  }
+  .panel-head:hover { background:#f8fafc; }
+  .panel-head .tag { font-size:11px; font-weight:400; color:var(--muted); }
+  .panel-head .fold { color:#94a3b8; font-size:11px; margin-left:6px; }
+  .panel.collapsed .fold { transform:rotate(-90deg); display:inline-block; }
+  .panel-body { padding:12px 14px 14px; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .metric { background:#f8fafc; border:1px solid #eef2f6; border-radius:5px; padding:8px 9px; }
+  .metric .k { font-size:10px; color:var(--muted); margin-bottom:3px; }
+  .metric .v { font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .metric .u { font-size:10px; color:var(--muted); font-weight:400; margin-left:2px; }
+  .section-label { font-size:11px; color:var(--muted); margin:10px 0 7px; }
+
+  .three-row { display:flex; gap:6px; margin-bottom:10px; }
+  .year-card {
+    flex:1; border:1px solid var(--line); border-radius:5px; padding:7px 6px;
+    text-align:center; cursor:pointer; background:#fff; transition:border-color .15s;
+  }
+  .year-card:hover { border-color:#94a3b8; }
+  .year-card.sel { border-width:2px; padding:6px 5px; }
+  .year-card .y { font-size:12px; font-weight:600; }
+  .year-card .n { font-size:15px; font-weight:600; margin:3px 0 1px; font-variant-numeric:tabular-nums; }
+  .year-card .d { font-size:10px; color:var(--muted); }
+  .year-card .bar { height:4px; border-radius:2px; margin-top:5px; }
+
+  .legend { border-top:1px solid var(--line); padding:10px 14px 12px; }
+  .legend-title { font-size:11px; color:var(--muted); margin-bottom:7px; }
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:11px; margin:5px 0; color:#334155; }
+  .legend-item .cnt { margin-left:auto; color:var(--muted); font-size:10px; font-variant-numeric:tabular-nums; }
+  .legend-sep { height:1px; background:#eef2f6; margin:8px 0 6px; }
+  .swatch-line { width:24px; height:0; border-top-width:3px; border-top-style:solid; flex:0 0 24px; }
+  .lg-icon { width:18px; height:18px; flex:0 0 18px; display:block; }
+  .lg-icon.plant { width:15px; height:15px; flex:0 0 15px; margin:0 1.5px; }
+  .plant-legend { display:grid; grid-template-columns:1fr 1fr; gap:2px 8px; }
+  .plant-legend .legend-item { font-size:10px; margin:3px 0; }
+  .layers { border-top:1px solid var(--line); padding:9px 14px 10px; }
+  .layer-row { display:flex; align-items:center; gap:7px; font-size:11px; margin:6px 0; cursor:pointer; color:#334155; }
+  .layer-row input { margin:0; accent-color:var(--accent); }
+  .note { font-size:10px; color:#94a3b8; line-height:1.55; padding:0 14px 12px; }
+
+  .compass {
+    position:absolute; right:20px; bottom:30px; z-index:1500;
+    width:62px; height:62px; pointer-events:none;
+  }
+  .scalebar {
+    position:absolute; left:16px; bottom:48px; z-index:1500;
+    background:rgba(255,255,255,.92); border:1px solid #cfd8e2;
+    border-radius:4px; padding:6px 9px 4px; pointer-events:none;
+    box-shadow:0 1px 6px rgba(15,35,60,0.05);
+  }
+  .scalebar .bar { display:flex; width:120px; height:5px; border:1px solid #334155; }
+  .scalebar .bar i { flex:1; }
+  .scalebar .bar i:first-child { background:#334155; }
+  .scalebar .bar i:last-child { background:#fff; }
+  .scalebar .lbl { display:flex; justify-content:space-between; font-size:10px; color:#334155; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .status-pill {
+    position:absolute; left:16px; bottom:16px; z-index:1500;
+    background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:5px;
+    padding:5px 9px; font-size:10px; color:var(--muted);
+  }
+  #tip {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:1900;
+    font-size:13px; color:var(--muted); display:none; text-align:center;
+  }
+  .attr-card {
+    position:absolute; right:16px; top:70px; z-index:1600; width:250px;
+    background:var(--panel); border:1px solid #d8dee6; border-radius:8px;
+    box-shadow:0 4px 18px rgba(15,35,60,0.1); display:none;
+  }
+  .attr-card .h {
+    padding:10px 12px; border-bottom:1px solid var(--line);
+    font-size:12px; font-weight:600; display:flex; justify-content:space-between; align-items:center;
+  }
+  .attr-card .x { cursor:pointer; color:var(--muted); font-weight:400; font-size:15px; }
+  .attr-card .b { padding:8px 12px 11px; font-size:11px; }
+  .attr-card .r { display:flex; justify-content:space-between; gap:10px; padding:3px 0; border-bottom:1px dashed #eef2f6; }
+  .attr-card .r:last-child { border-bottom:0; }
+  .attr-card .r span:first-child { color:var(--muted); }
+  .attr-card .r span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  @media (max-width: 880px) {
+    .topbar { gap:8px; padding:0 10px; }
+    .title { font-size:14px; }
+    .panel { width:238px; }
+    .segmented button { padding:7px 9px; }
+    .segmented.basemap button { padding:7px 6px; font-size:10px; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="tip">底图加载中，请稍候…</div>
+
+<div class="topbar">
+  <div class="title">__PAGE_TITLE__<span id="subtitle"></span></div>
+  <div class="spacer"></div>
+  <div class="segmented" id="year-switch">
+    <button data-year="compare" class="active">三期对比</button>
+    <button data-year="2015">2015</button>
+    <button data-year="2020">2020</button>
+    <button data-year="2025">2025</button>
+  </div>
+  <div class="segmented basemap" id="basemap-switch" title="切换底图">
+    <button data-base="satellite" class="active">卫星影像</button>
+    <button data-base="clean">素色底图</button>
+    <button data-base="vector">矢量参照</button>
+  </div>
+  <div class="dropdown">
+    <button class="btn primary" id="dl-btn">下载 ▾</button>
+    <div class="dropdown-menu" id="dl-menu">
+      <button data-dl="html">下载本页 HTML（含全部数据）</button>
+      <div class="dl-sep">当前视图（WGS84）</div>
+      <button data-dl="geojson">GeoJSON（当前年份 / 图层）</button>
+      <button data-dl="shp">Shapefile ZIP（当前年份 / 图层）</button>
+      <div class="dl-sep">三期全量（WGS84）</div>
+      <button data-dl="geojson-all">GeoJSON（2015/2020/2025 四类要素）</button>
+      <button data-dl="shp-all">Shapefile ZIP（2015/2020/2025 四类要素）</button>
+      <button data-dl="csv">下载当前年份输电线路 CSV</button>
+      <div class="hint">Shapefile 含 .shp/.shx/.dbf/.prj/.cpg，UTF-8 编码；数据 WGS84 / 底图 GCJ-02 纠偏；下载的 HTML 已恢复代理占位符，需在 WorkBuddy 中预览加载底图</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="panel">
+  <div class="panel-head" id="panel-head">输电网络概况 <span><span class="tag" id="mode-tag">三期演变</span><span class="fold">▾</span></span></div>
+  <div class="panel-body">
+    <div class="metrics" id="metrics"></div>
+    <div class="section-label">三期输电线路规模（全量快照）</div>
+    <div class="three-row" id="three-row"></div>
+  </div>
+  <div class="layers">
+    <div class="legend-title">图层</div>
+    <label class="layer-row"><input type="checkbox" id="ly-lines" checked> 输电线路</label>
+    <label class="layer-row"><input type="checkbox" id="ly-sub" checked> 变电站</label>
+    <label class="layer-row"><input type="checkbox" id="ly-plant" checked> 发电厂</label>
+    <label class="layer-row"><input type="checkbox" id="ly-links"> 厂站连接线（派生虚线）</label>
+  </div>
+  <div class="legend">
+    <div class="legend-title" id="legend-title">图例</div>
+    <div id="legend-items"></div>
+  </div>
+  <div class="note">2015 / 2020 / 2025 为名义快照；线段长度取 aplength。图标按电压等级与电源类型分级，点击要素可查属性。</div>
+</div>
+
+<div class="attr-card" id="attr-card">
+  <div class="h"><span id="attr-title">要素属性</span><span class="x" id="attr-close">×</span></div>
+  <div class="b" id="attr-body"></div>
+</div>
+
+<div class="scalebar" id="scalebar"><div class="bar"><i></i><i></i></div><div class="lbl"><span>0</span><span id="scale-label">—</span></div></div>
+<div class="status-pill" id="status-pill"></div>
+<svg class="compass" viewBox="0 0 62 62" aria-label="指北针">
+  <circle cx="31" cy="31" r="27" fill="rgba(255,255,255,.9)" stroke="#94a3b8" stroke-width="1"/>
+  <circle cx="31" cy="31" r="22" fill="none" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="1 3"/>
+  <line x1="31" y1="6" x2="31" y2="10" stroke="#334155" stroke-width="1"/>
+  <line x1="31" y1="52" x2="31" y2="56" stroke="#94a3b8" stroke-width="0.8"/>
+  <line x1="6" y1="31" x2="10" y2="31" stroke="#94a3b8" stroke-width="0.8"/>
+  <line x1="52" y1="31" x2="56" y2="31" stroke="#94a3b8" stroke-width="0.8"/>
+  <polygon points="31,10 36,34 31,30 26,34" fill="#1e293b"/>
+  <polygon points="31,52 36,34 31,38 26,34" fill="#cbd5e1"/>
+  <text x="31" y="22" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">N</text>
+  <text x="31" y="50" text-anchor="middle" font-size="6" fill="#64748b">S</text>
+  <text x="50" y="33" text-anchor="middle" font-size="6" fill="#64748b">E</text>
+  <text x="12" y="33" text-anchor="middle" font-size="6" fill="#64748b">W</text>
+</svg>
+
+<script>
+const ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const DATA = __GRID_DATA__;
+
+// ---------- WGS84 -> GCJ-02 (matches Python grid_common.wgs84_to_gcj02) ----------
+const _A = 6378245.0, _EE = 0.00669342162296594323;
+function outOfChina(lon, lat) { return !(72.004 <= lon && lon <= 137.8347 && 0.8293 <= lat && lat <= 55.8271); }
+function tLat(x, y) {
+  let r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*Math.PI) + 20*Math.sin(2*x*Math.PI))*2/3;
+  r += (20*Math.sin(y*Math.PI) + 40*Math.sin(y/3*Math.PI))*2/3;
+  r += (160*Math.sin(y/12*Math.PI) + 320*Math.sin(y*Math.PI/30))*2/3;
+  return r;
+}
+function tLon(x, y) {
+  let r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*Math.PI) + 20*Math.sin(2*x*Math.PI))*2/3;
+  r += (20*Math.sin(x*Math.PI) + 40*Math.sin(x/3*Math.PI))*2/3;
+  r += (150*Math.sin(x/12*Math.PI) + 300*Math.sin(x/30*Math.PI))*2/3;
+  return r;
+}
+function wgs2gcj(lon, lat) {
+  if (outOfChina(lon, lat)) return [lat, lon];
+  let dlat = tLat(lon-105, lat-35), dlon = tLon(lon-105, lat-35);
+  const rad = lat/180*Math.PI, sin = Math.sin(rad);
+  const magic = 1 - _EE*sin*sin, sq = Math.sqrt(magic);
+  dlat = (dlat*180) / ((_A*(1-_EE))/(magic*sq)*Math.PI);
+  dlon = (dlon*180) / (_A/sq*Math.cos(rad)*Math.PI);
+  return [lat + dlat, lon + dlon];
+}
+function ll(p) { const g = wgs2gcj(p[0], p[1]); return new TMap.LatLng(g[0], g[1]); }
+// Source geometry is MultiLineString: [ [ [lon,lat], ... ], ... ]
+// Cache converted TMap.LatLng arrays by coordinate-array identity: year / layer /
+// basemap switches reuse the same DATA objects, so GCJ-02 conversion runs once per feature.
+const pathCache = new Map();
+function pathsOf(coords) {
+  if (!coords || !coords.length) return [];
+  const cached = pathCache.get(coords);
+  if (cached) return cached;
+  let res;
+  if (typeof coords[0][0] === 'number') res = coords.map(ll);
+  else {
+    const parts = coords.filter(p => p && p.length).map(part => part.map(ll)).filter(p => p.length >= 2);
+    res = parts.length === 1 ? parts[0] : parts;
+  }
+  pathCache.set(coords, res);
+  return res;
+}
+
+// ---------- Power-grid symbology ----------
+// Line color follows voltage hierarchy (higher voltage -> warmer / stronger)
+const YEAR_COLORS = { 2015:'#2b6cb0', 2020:'#dd8b2c', 2025:'#c53030' };
+const VOLT_TIERS = [
+  { min:800,  label:'≥800 kV 特高压',  color:'#9d174d', width:4 },
+  { min:700,  label:'750 kV',          color:'#c2410c', width:4 },
+  { min:500,  label:'500 / 660 kV',    color:'#d97706', width:3 },
+  { min:300,  label:'330 / 400 kV',    color:'#0891b2', width:3 },
+  { min:200,  label:'220 kV',          color:'#0d9488', width:2 },
+  { min:0,    label:'≤110 kV / 未分级', color:'#94a3b8', width:1 }
+];
+function voltIndex(kv) {
+  if (!kv) return VOLT_TIERS.length - 1;
+  for (let i = 0; i < VOLT_TIERS.length; i++) if (kv >= VOLT_TIERS[i].min) return i;
+  return VOLT_TIERS.length - 1;
+}
+// Substation tiers: transformer double-winding symbol / single winding / busbars
+const SUB_TIERS = [
+  { id:'sub_500', label:'≥500 kV 枢纽变电站', min:500, color:'#16476f', size:20 },
+  { id:'sub_220', label:'220–330 kV 主干变电站', min:220, color:'#2b7bb9', size:16 },
+  { id:'sub_low', label:'<220 kV 一般变电站', min:0, color:'#6b9dc4', size:13 }
+];
+function subTierIndex(kv) {
+  for (let i = 0; i < SUB_TIERS.length; i++) if (kv && kv >= SUB_TIERS[i].min) return i;
+  return SUB_TIERS.length - 1;
+}
+// Power plant color by energy source, unified generator badge
+const PLANT_TYPES = {
+  coal:      { label:'燃煤/火电', color:'#b45309' },
+  'oil/gas': { label:'油气/燃气', color:'#c2410c' },
+  hydropower:{ label:'水电',     color:'#0369a1' },
+  wind:      { label:'风电',     color:'#0f766e' },
+  solar:     { label:'光伏',     color:'#d97706' },
+  nuclear:   { label:'核电',     color:'#7e22ce' },
+  bioenergy: { label:'生物质',   color:'#4d7c0f' }
+};
+const PLANT_OTHER = { label:'其他/未标注', color:'#475569' };
+function plantTypeKey(t) {
+  const k = String(t || '').trim().toLowerCase();
+  return PLANT_TYPES[k] ? k : '__other__';
+}
+
+function svgDataUri(svg) {
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+function substationSvg(tier) {
+  const inner = tier.id === 'sub_500'
+    ? '<circle cx="9.2" cy="10.2" r="4.1" fill="none" stroke="#fff" stroke-width="1.5"/>' +
+      '<circle cx="14.8" cy="10.2" r="4.1" fill="none" stroke="#fff" stroke-width="1.5"/>' +
+      '<line x1="6" y1="18" x2="18" y2="18" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>'
+    : tier.id === 'sub_220'
+    ? '<circle cx="12" cy="10.2" r="4.3" fill="none" stroke="#fff" stroke-width="1.5"/>' +
+      '<line x1="6.5" y1="17.8" x2="17.5" y2="17.8" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>'
+    : '<line x1="7.5" y1="9.6" x2="16.5" y2="9.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>' +
+      '<line x1="7.5" y1="14.4" x2="16.5" y2="14.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>';
+  const inset = tier.id === 'sub_500' ? 2.2 : (tier.id === 'sub_220' ? 2.8 : 3.2);
+  const side = 24 - inset * 2;
+  return svgDataUri(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
+    '<rect x="' + inset + '" y="' + inset + '" width="' + side + '" height="' + side +
+    '" rx="3" fill="' + tier.color + '" stroke="#fff" stroke-width="1.6"/>' + inner + '</svg>');
+}
+function plantSvg(color) {
+  return svgDataUri(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">' +
+    '<circle cx="12" cy="12" r="9.2" fill="' + color + '" stroke="#fff" stroke-width="1.6"/>' +
+    '<path d="M13.2 5.6 L8.1 12.5 H11.6 L10.7 18.4 L15.9 11.4 H12.4 Z" fill="#fff"/>' +
+    '</svg>');
+}
+const SUB_ICONS = SUB_TIERS.map(substationSvg);
+const PLANT_ICONS = {};
+for (const k in PLANT_TYPES) PLANT_ICONS[k] = plantSvg(PLANT_TYPES[k].color);
+PLANT_ICONS.__other__ = plantSvg(PLANT_OTHER.color);
+function plantInfo(t) {
+  const k = plantTypeKey(t);
+  return k === '__other__' ? PLANT_OTHER : PLANT_TYPES[k];
+}
+
+let mode = 'compare';
+let baseMode = 'satellite';
+let map = null;
+let ctxGeoms = [];
+let jdGeoms = [];
+let provGeoms = [];
+let baseGeomsFor = null;
+const layers = {};
+const lookup = {};
+
+// Graphic scale: bar width is derived from the exact same distance as its label
+function updateScale() {
+  if (!map) return;
+  try {
+    const z = map.getZoom();
+    const lat = map.getCenter().getLat();
+    const mpp = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z);
+    const cands = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
+    let best = cands[0], bestPx = cands[0] * 1000 / mpp;
+    let inRange = false;
+    for (const km of cands) {
+      const px = km * 1000 / mpp;
+      if (px >= 56 && px <= 144) { best = km; bestPx = px; inRange = true; }
+    }
+    if (!inRange) {
+      let diff = Infinity;
+      for (const km of cands) {
+        const px = km * 1000 / mpp;
+        if (Math.abs(px - 100) < diff) { diff = Math.abs(px - 100); best = km; bestPx = px; }
+      }
+    }
+    document.querySelector('#scalebar .bar').style.width = Math.round(bestPx) + 'px';
+    document.getElementById('scale-label').textContent = best < 1 ? (best * 1000) + ' m' : best + ' km';
+  } catch (e) {}
+}
+
+function initMap() {
+  const b = DATA.bounds;
+  const center = new TMap.LatLng((b[1]+b[3])/2, (b[0]+b[2])/2);
+  // Satellite imagery by default (no city/label overlay), keeping the grid
+  // visually distinct from road networks and POI labels.
+  map = new TMap.Map('map', {
+    center, zoom: 8, viewMode: '2D', pitch: 0, rotation: 0,
+    baseMap: { type: 'satellite', features: ['base'] }
+  });
+  const sw = new TMap.LatLng(b[1], b[0]), ne = new TMap.LatLng(b[3], b[2]);
+  const narrow = window.innerWidth < 880;
+  map.fitBounds(new TMap.LatLngBounds(sw, ne), {
+    padding: { top: 72, bottom: 56, left: narrow ? 24 : 310, right: narrow ? 24 : 50 }
+  });
+
+  map.on('zoom', updateScale);
+  map.on('center_changed', updateScale);
+  updateScale();
+
+  // Surrounding province outlines and the South China Sea nine-dash line
+  // (GCJ-02, GeoAtlas) are kept separate: only the nine-dash line is shown on
+  // satellite imagery, while the clean basemap shows subdued province outlines too.
+  ctxGeoms = (DATA.context || []).map((ring, i) => ({
+    id: 'ctx-' + i, styleId: 'ctx',
+    paths: ring.map(p => new TMap.LatLng(p[1], p[0]))
+  }));
+  jdGeoms = (DATA.nine_dash || []).map((ring, i) => ({
+    id: 'jd-' + i, styleId: 'jd',
+    paths: ring.map(p => new TMap.LatLng(p[1], p[0]))
+  }));
+  layers.context = new TMap.MultiPolyline({
+    map,
+    styles: {
+      ctx: new TMap.PolylineStyle({ color: '#cbd5e1', width: 1, borderWidth: 0,
+        lineCap: 'round', lineJoin: 'round', showArrow: false }),
+      jd: new TMap.PolylineStyle({ color: '#94a3b8', width: 2, borderWidth: 0,
+        lineCap: 'round', lineJoin: 'round', showArrow: false }),
+      jd_sat: new TMap.PolylineStyle({ color: 'rgba(255,255,255,0.85)', width: 2, borderWidth: 0,
+        lineCap: 'round', lineJoin: 'round', showArrow: false })
+    },
+    geometries: jdGeoms.map(g => ({ id: g.id, styleId: 'jd_sat', paths: g.paths }))
+  });
+
+  // Target province boundary (already GCJ-02 from DataV GeoAtlas)
+  provGeoms = DATA.boundary.map((ring, i) => ({
+    id: 'prov-' + i,
+    paths: ring.map(p => new TMap.LatLng(p[1], p[0]))
+  }));
+  layers.boundary = new TMap.MultiPolygon({
+    map,
+    styles: {
+      prov: new TMap.PolygonStyle({
+        color: 'rgba(214,230,242,0.18)', showBorder: true,
+        borderColor: '#475569', borderWidth: 2
+      }),
+      prov_sat: new TMap.PolygonStyle({
+        color: 'rgba(255,255,255,0.08)', showBorder: true,
+        borderColor: 'rgba(255,255,255,0.9)', borderWidth: 2
+      })
+    },
+    geometries: provGeoms.map(g => ({ id: g.id, styleId: 'prov_sat', paths: g.paths }))
+  });
+  // Pre-build the auxiliary geometries for all three basemap modes so switching
+  // does not rebuild province outlines or re-render every grid feature.
+  const provSat = provGeoms.map(g => ({ id: g.id, styleId: 'prov_sat', paths: g.paths }));
+  const provPlain = provGeoms.map(g => ({ id: g.id, styleId: 'prov', paths: g.paths }));
+  const jdSat = jdGeoms.map(g => ({ id: g.id, styleId: 'jd_sat', paths: g.paths }));
+  const jdPlain = jdGeoms.map(g => ({ id: g.id, styleId: 'jd', paths: g.paths }));
+  baseGeomsFor = {
+    satellite: { context: jdSat, boundary: provSat },
+    clean: { context: ctxGeoms.concat(jdPlain), boundary: provPlain },
+    vector: { context: [], boundary: provPlain }
+  };
+
+  const lineStyles = {};
+  for (const y of DATA.years) {
+    lineStyles['y' + y] = new TMap.PolylineStyle({
+      color: YEAR_COLORS[y], width: y === 2015 ? 2 : 3,
+      borderWidth: 2, borderColor: '#ffffff',
+      lineCap: 'round', lineJoin: 'round', showArrow: false
+    });
+  }
+  for (let i = 0; i < VOLT_TIERS.length; i++) {
+    const t = VOLT_TIERS[i];
+    lineStyles['v' + i] = new TMap.PolylineStyle({
+      color: t.color, width: t.width, borderWidth: t.width >= 2 ? 2 : 1, borderColor: '#ffffff',
+      lineCap: 'round', lineJoin: 'round', showArrow: false
+    });
+  }
+  lineStyles.links = new TMap.PolylineStyle({
+    color: '#64748b', width: 1, borderWidth: 0, lineCap: 'round',
+    lineJoin: 'round', showArrow: false, dashArray: [4, 4]
+  });
+  layers.lines = new TMap.MultiPolyline({ map, styles: lineStyles, geometries: [] });
+  layers.links = new TMap.MultiPolyline({ map, styles: lineStyles, geometries: [] });
+
+  const markerStyles = {};
+  SUB_TIERS.forEach((t, i) => {
+    markerStyles[t.id] = new TMap.MarkerStyle({
+      width: t.size, height: t.size, anchor: { x: t.size / 2, y: t.size / 2 }, src: SUB_ICONS[i]
+    });
+  });
+  for (const k in PLANT_ICONS) {
+    markerStyles['plant_' + k] = new TMap.MarkerStyle({
+      width: 15, height: 15, anchor: { x: 7.5, y: 7.5 }, src: PLANT_ICONS[k]
+    });
+  }
+  layers.sub = new TMap.MultiMarker({ map, styles: markerStyles, geometries: [] });
+  layers.plant = new TMap.MultiMarker({ map, styles: markerStyles, geometries: [] });
+
+  layers.lines.on('click', e => showAttr(e.geometry && e.geometry.id, 'line'));
+  layers.sub.on('click', e => showAttr(e.geometry && e.geometry.id, 'sub'));
+  layers.plant.on('click', e => showAttr(e.geometry && e.geometry.id, 'plant'));
+  layers.links.on('click', e => showAttr(e.geometry && e.geometry.id, 'link'));
+
+  document.getElementById('attr-close').onclick = () => {
+    document.getElementById('attr-card').style.display = 'none';
+  };
+  render();
+}
+
+function showAttr(id, kind) {
+  if (!id || !lookup[id]) return;
+  const item = lookup[id];
+  document.getElementById('attr-title').textContent = item.title;
+  const rows = item.rows.map(r => '<div class="r"><span>'+esc(r[0])+'</span><span>'+esc(r[1])+'</span></div>').join('');
+  document.getElementById('attr-body').innerHTML = rows;
+  document.getElementById('attr-card').style.display = 'block';
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// First appearance year for each line key (snapshots are cumulative)
+const FIRST_YEAR = {};
+(function () {
+  for (const y of DATA.years) {
+    for (const f of DATA.data[String(y)].transmission) {
+      if (f.k && FIRST_YEAR[f.k] === undefined) FIRST_YEAR[f.k] = y;
+    }
+  }
+})();
+function firstYearOf(f) { return (f.k && FIRST_YEAR[f.k]) || DATA.years[DATA.years.length - 1]; }
+const NEW_COUNTS = {};
+for (const y of DATA.years) {
+  NEW_COUNTS[y] = DATA.data[String(y)].transmission.filter(f => firstYearOf(f) === y).length;
+}
+const LATEST = DATA.years[DATA.years.length - 1];
+// Newer-year lines drawn first so older-year lines remain visible on top in comparison mode
+const YEAR_RANK = {};
+DATA.years.forEach((y, i) => { YEAR_RANK[y] = DATA.years.length - 1 - i; });
+
+function render() {
+  const showLines = document.getElementById('ly-lines').checked;
+  const showSub = document.getElementById('ly-sub').checked;
+  const showPlant = document.getElementById('ly-plant').checked;
+  const showLinks = document.getElementById('ly-links').checked;
+  const viewYear = mode === 'compare' ? LATEST : Number(mode);
+  const d = DATA.data[String(viewYear)];
+  const lineGeoms = [], subGeoms = [], plantGeoms = [], linkGeoms = [];
+  for (const k in lookup) delete lookup[k];
+  const newByYear = {};
+  for (const y of DATA.years) newByYear[y] = 0;
+  const voltCounts = new Array(VOLT_TIERS.length).fill(0);
+  const subCounts = new Array(SUB_TIERS.length).fill(0);
+  const plantCounts = {};
+  let visibleKm = 0;
+
+  if (showLines) {
+    for (let i = 0; i < d.transmission.length; i++) {
+      const f = d.transmission[i];
+      const id = 'L' + viewYear + '_' + i;
+      const fy = firstYearOf(f);
+      const ti = voltIndex(f.kv);
+      const styleId = mode === 'compare' ? ('y' + fy) : ('v' + ti);
+      lineGeoms.push({ id, styleId, paths: pathsOf(f.c) });
+      if (mode === 'compare') newByYear[fy] = (newByYear[fy] || 0) + 1;
+      else voltCounts[ti]++;
+      visibleKm += (f.km || 0);
+      lookup[id] = { title: viewYear + '年 输电线路', rows: [
+        ['首次出现（快照）', fy + ' 年'],
+        ['电压等级', f.kv ? f.kv + ' kV' : '未标注'],
+        ['长度', f.km ? f.km.toFixed(1) + ' km' : '—'],
+        ['回路数', f.cir ? f.cir : '—'],
+        ['电缆数', f.cab ? f.cab : '—'],
+        ['端点时间', f.lt || '—'],
+        ['线路名称', f.name || '—']
+      ]};
+    }
+    // Older-year lines drawn last so they stay visible on top of newer additions
+    if (mode === 'compare') {
+      lineGeoms.sort((a, b) =>
+        (YEAR_RANK[a.styleId.slice(1)] || 0) - (YEAR_RANK[b.styleId.slice(1)] || 0));
+    }
+  }
+  if (showSub) {
+    for (let i = 0; i < d.substation.length; i++) {
+      const f = d.substation[i];
+      const id = 'S' + viewYear + '_' + i;
+      const si = subTierIndex(f.kv);
+      subCounts[si]++;
+      subGeoms.push({ id, styleId: SUB_TIERS[si].id, position: ll(f.c) });
+      lookup[id] = { title: viewYear + '年 变电站', rows: [
+        ['名称', f.n || '—'], ['主电压', f.kv ? f.kv + ' kV' : '—'],
+        ['地市 / 区县', [f.city, f.dist].filter(Boolean).join(' / ') || '—'],
+        ['观测年份', f.t || '—']
+      ]};
+    }
+  }
+  if (showPlant) {
+    for (let i = 0; i < d.plant.length; i++) {
+      const f = d.plant[i];
+      const id = 'P' + viewYear + '_' + i;
+      const pk = plantTypeKey(f.type);
+      plantCounts[pk] = (plantCounts[pk] || 0) + 1;
+      plantGeoms.push({ id, styleId: 'plant_' + pk, position: ll(f.c) });
+      lookup[id] = { title: viewYear + '年 发电厂', rows: [
+        ['名称', f.n || '—'], ['能源类型', f.type || '—'],
+        ['装机容量', f.mw ? f.mw + ' MW' : '—'], ['投运年份', f.sy || '—'],
+        ['所在省份(源表)', f.prov || '—']
+      ]};
+    }
+  }
+  if (showLinks) {
+    for (let i = 0; i < d.links.length; i++) {
+      const f = d.links[i];
+      const id = 'G' + viewYear + '_' + i;
+      linkGeoms.push({ id, styleId: 'links', paths: pathsOf(f.c) });
+      lookup[id] = { title: viewYear + '年 厂站连接线', rows: [
+        ['电厂容量', f.mw ? f.mw + ' MW' : '—'],
+        ['匹配变电站电压', f.kv ? f.kv + ' kV' : '—'],
+        ['距离', f.km ? f.km.toFixed(1) + ' km' : '—'],
+        ['匹配方法', f.m || '—']
+      ]};
+    }
+  }
+  layers.lines.setGeometries(lineGeoms);
+  layers.sub.setGeometries(subGeoms);
+  layers.plant.setGeometries(plantGeoms);
+  layers.links.setGeometries(linkGeoms);
+  document.getElementById('attr-card').style.display = 'none';
+
+  // Metrics: all four numbers reflect the visible layers of the current view
+  const st = DATA.stats;
+  const prevYear = viewYear - 5;
+  const prevLines = st[String(prevYear)] ? st[String(prevYear)].lines : null;
+  const delta = prevLines !== null ? (st[String(viewYear)].lines - prevLines) : null;
+  document.getElementById('metrics').innerHTML =
+    '<div class="metric"><div class="k">输电线路 · 当前视图</div><div class="v">' + lineGeoms.length + '<span class="u">条</span></div></div>' +
+    '<div class="metric"><div class="k">线路总长 · 当前视图</div><div class="v">' + Math.round(visibleKm).toLocaleString() + '<span class="u">km</span></div></div>' +
+    '<div class="metric"><div class="k">变电站 · 当前视图</div><div class="v">' + subGeoms.length + '<span class="u">座</span></div></div>' +
+    '<div class="metric"><div class="k">发电厂 · 当前视图</div><div class="v">' + plantGeoms.length + '<span class="u">座</span></div></div>' +
+    (delta !== null ? '<div class="metric" style="grid-column:1/3;background:#f8fafc"><div class="k">全量较 ' + prevYear + ' 年新增线路</div><div class="v" style="font-size:15px;color:' + (delta >= 0 ? '#c53030' : '#2f855a') + '">' + (delta >= 0 ? '+' : '') + delta + ' <span class="u">条</span></div></div>' : '');
+
+  const maxLines = Math.max(...DATA.years.map(y => st[String(y)].lines), 1);
+  document.getElementById('three-row').innerHTML = DATA.years.map(y => {
+    const s = st[String(y)];
+    const sel = Number(mode) === y ? ' sel' : '';
+    const style = sel ? 'border-color:' + YEAR_COLORS[y] + ';' : '';
+    const sub = mode === 'compare' ? ((y === DATA.years[0] ? '既有 ' : '新增 +') + NEW_COUNTS[y] + ' 条')
+                                  : Math.round(s.km).toLocaleString() + ' km';
+    return '<div class="year-card' + sel + '" data-y="' + y + '" style="' + style + '">' +
+      '<div class="y" style="color:' + YEAR_COLORS[y] + '">' + y + '</div>' +
+      '<div class="n">' + s.lines + '</div><div class="d">' + sub + '</div>' +
+      '<div class="bar" style="background:' + YEAR_COLORS[y] + ';width:' + Math.max(8, Math.round(s.lines / maxLines * 100)) + '%"></div></div>';
+  }).join('');
+  document.querySelectorAll('.year-card').forEach(el => { el.onclick = () => setMode(el.dataset.y); });
+
+  // Legend: line swatches + actual map symbols for stations and plants
+  let legendHtml = '';
+  if (mode === 'compare') {
+    const labels = { 2015: '2015 年既有线路', 2020: '2020 年新增线路', 2025: '2025 年新增线路' };
+    legendHtml = DATA.years.map(y =>
+      '<div class="legend-item"><span class="swatch-line" style="border-top-color:' + YEAR_COLORS[y] + '"></span>' +
+      labels[y] + '<span class="cnt">' + (newByYear[y] || 0) + '</span></div>').join('');
+    document.getElementById('legend-title').textContent = '按首次出现年份着色';
+  } else {
+    legendHtml = VOLT_TIERS.map((t, i) =>
+      '<div class="legend-item"><span class="swatch-line" style="border-top-color:' + t.color + ';border-top-width:' + Math.min(5, t.width) + 'px"></span>' +
+      t.label + '<span class="cnt">' + voltCounts[i] + '</span></div>').join('');
+    document.getElementById('legend-title').textContent = '按电压等级着色（' + viewYear + ' 年）';
+  }
+  legendHtml += '<div class="legend-sep"></div>';
+  legendHtml += SUB_TIERS.map((t, i) =>
+    '<div class="legend-item"><img class="lg-icon" src="' + SUB_ICONS[i] + '" alt="">' +
+    t.label + '<span class="cnt">' + subCounts[i] + '</span></div>').join('');
+  const order = Object.keys(PLANT_TYPES).concat(['__other__']);
+  legendHtml += '<div class="legend-sep"></div>';
+  legendHtml += '<div class="plant-legend">' + order.filter(k => plantCounts[k]).map(k =>
+    '<div class="legend-item"><img class="lg-icon plant" src="' + PLANT_ICONS[k] + '" alt="">' +
+    (k === '__other__' ? PLANT_OTHER.label : PLANT_TYPES[k].label) +
+    '<span class="cnt">' + plantCounts[k] + '</span></div>').join('') + '</div>';
+  document.getElementById('legend-items').innerHTML = legendHtml;
+  document.getElementById('mode-tag').textContent = mode === 'compare' ? '三期演变' : (mode + ' 年');
+  const baseLabel = baseMode === 'satellite'
+    ? '腾讯卫星影像底图 · 九段线/省界：阿里云 GeoAtlas'
+    : (baseMode === 'clean'
+      ? '素色行政区划底图 · 省界与九段线：阿里云 GeoAtlas'
+      : '腾讯矢量参照底图 · 省界：阿里云 GeoAtlas');
+  document.getElementById('status-pill').textContent =
+    baseLabel + ' · WGS84 数据经 GCJ-02 纠偏 · 缓冲 ' + DATA.buffer + '°';
+}
+function setBaseMode(m) {
+  baseMode = m;
+  document.querySelectorAll('#basemap-switch button').forEach(b => b.classList.toggle('active', b.dataset.base === m));
+  const cfg = m === 'satellite'
+    ? { type: 'satellite', features: ['base'] }
+    : (m === 'clean'
+      ? { type: 'vector', features: [] }
+      : { type: 'vector', features: ['base', 'point', 'label', 'arrow'] });
+  try { map.setBaseMap(cfg); } catch (e) {}
+  if (baseGeomsFor && baseGeomsFor[m]) {
+    if (layers.context) layers.context.setGeometries(baseGeomsFor[m].context);
+    if (layers.boundary) layers.boundary.setGeometries(baseGeomsFor[m].boundary);
+  }
+  // Grid features, legend and statistics do not depend on the basemap: no full render().
+}
+document.querySelectorAll('#basemap-switch button').forEach(b => b.onclick = () => setBaseMode(b.dataset.base));
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#year-switch button').forEach(b => b.classList.toggle('active', b.dataset.year === m));
+  render();
+}
+document.querySelectorAll('#year-switch button').forEach(b => b.onclick = () => setMode(b.dataset.year));
+['ly-lines','ly-sub','ly-plant','ly-links'].forEach(id => document.getElementById(id).onchange = render);
+document.getElementById('panel-head').onclick = () => document.getElementById('panel').classList.toggle('collapsed');
+
+// ---------- Downloads ----------
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function safeDownloadHtml() {
+  // The preview runtime does a global text substitution on the two placeholders,
+  // so build the placeholder string by concatenation to avoid being substituted
+  // inside this script. Downloaded copies must never leak a live proxy endpoint.
+  const ph = 'http://127.0.0.1:' + '__WB_' + 'HTTP_PORT__' +
+    '/_TMapService/_wbt/' + '__WB_' + 'TMAP_SECRET__';
+  let html = ORIGINAL_HTML;
+  const host = window._TMapSecurityConfig && window._TMapSecurityConfig.serviceHost;
+  if (host) html = html.split(host).join(ph);
+  html = html.replace(/127\.0\.0\.1:\d+\/_TMapService\/_wbt\/[A-Za-z0-9_.~%-]+/g, ph);
+  saveBlob(new Blob([html], {type:'text/html;charset=utf-8'}), DATA.filename);
+}
+function csvField(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function activeYears() { return [mode === 'compare' ? LATEST : Number(mode)]; }
+function exportTag(allYears) {
+  return allYears ? DATA.years.join('_') : (mode === 'compare' ? LATEST + '演变' : mode);
+}
+function exportLayers(allYears) {
+  const years = allYears ? DATA.years.map(Number) : activeYears();
+  const show = {
+    lines: allYears || document.getElementById('ly-lines').checked,
+    sub: allYears || document.getElementById('ly-sub').checked,
+    plant: allYears || document.getElementById('ly-plant').checked,
+    links: allYears || document.getElementById('ly-links').checked
+  };
+  const layers = { power_transmission:[], substation:[], power_plant:[], GridLinks:[] };
+  for (const y of years) {
+    const d = DATA.data[y];
+    if (show.lines) for (const f of d.transmission) layers.power_transmission.push({
+      geometry:{type:'MultiLineString',coordinates:f.c},
+      attrs:{year:y,first_year:firstYearOf(f),line_key:f.k||'',layer:'power_transmission',
+        voltage_kv:f.kv||'',length_km:f.km||'',circuits:f.cir||'',cables:f.cab||'',
+        line_time:f.lt||'',name_osm:f.name||''}
+    });
+    if (show.sub) for (const f of d.substation) layers.substation.push({
+      geometry:{type:'Point',coordinates:f.c},
+      attrs:{year:y,layer:'substation',name:f.n||'',voltage_kv:f.kv||'',
+        adcity:f.city||'',addistrict:f.dist||'',time_image:f.t||''}
+    });
+    if (show.plant) for (const f of d.plant) layers.power_plant.push({
+      geometry:{type:'Point',coordinates:f.c},
+      attrs:{year:y,layer:'power_plant',name:f.n||'',type:f.type||'',
+        capacity_mw:f.mw||'',start_year:f.sy||'',subnational:f.prov||''}
+    });
+    if (show.links) for (const f of d.links) layers.GridLinks.push({
+      geometry:{type:'MultiLineString',coordinates:f.c},
+      attrs:{year:y,layer:'GridLinks',cap_mw:f.mw||'',sub_kv:f.kv||'',
+        dist_km:f.km||'',match_mth:f.m||''}
+    });
+  }
+  return { years, layers };
+}
+function downloadGeoJSON(allYears) {
+  const { layers } = exportLayers(allYears);
+  const fc = { type:'FeatureCollection', crs:{type:'name',properties:{name:'EPSG:4326'}}, features:[] };
+  for (const name of Object.keys(layers)) for (const it of layers[name])
+    fc.features.push({ type:'Feature', geometry:it.geometry, properties:it.attrs });
+  saveBlob(new Blob([JSON.stringify(fc)], {type:'application/geo+json;charset=utf-8'}),
+    DATA.province + '_输电网络_' + exportTag(allYears) + '.geojson');
+}
+
+// ---------- Shapefile + ZIP writers (pure JS, zero dependencies) ----------
+const WGS84_PRJ = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",' +
+  'SPHEROID["WGS_1984",6378137.0,298.257223563]],' +
+  'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+const SHP_SPECS = {
+  power_transmission: { type:3, fields:[
+    ['year','N',4,0],['first_year','N',4,0],['line_key','C',40,0],
+    ['voltage_kv','N',6,0],['length_km','N',12,2],['circuits','C',20,0],
+    ['cables','C',20,0],['line_time','C',24,0],['name_osm','C',120,0]] },
+  substation: { type:1, fields:[
+    ['year','N',4,0],['layer','C',16,0],['name','C',100,0],
+    ['voltage_kv','N',6,0],['adcity','C',40,0],['addistrict','C',40,0],
+    ['time_image','C',24,0]] },
+  power_plant: { type:1, fields:[
+    ['year','N',4,0],['layer','C',16,0],['name','C',100,0],
+    ['type','C',32,0],['capacity_mw','N',14,3],['start_year','C',16,0],
+    ['subnational','C',40,0]] },
+  GridLinks: { type:3, fields:[
+    ['year','N',4,0],['layer','C',16,0],['cap_mw','N',14,3],
+    ['sub_kv','N',6,0],['dist_km','N',12,3],['match_mth','C',24,0]] }
+};
+function utf8Clip(str, maxBytes) {
+  const b = new TextEncoder().encode(str == null ? '' : String(str));
+  if (b.length <= maxBytes) return b;
+  let n = maxBytes;
+  while (n > 0 && (b[n] & 0xC0) === 0x80) n--;
+  return b.subarray(0, n);
+}
+function dbfFieldBytes(val, ftype, width, dec) {
+  const out = new Uint8Array(width);
+  out.fill(0x20);
+  if (val === '' || val == null) return out;
+  const s = String(val);
+  if (ftype === 'C') { out.set(utf8Clip(s, width), 0); return out; }
+  const num = Number(s);
+  if (!isFinite(num)) { out.fill(0x23); return out; }
+  let t = dec ? num.toFixed(dec) : String(Math.round(num));
+  if (t.length > width && dec > 0) t = num.toFixed(Math.max(0, dec - 1));
+  if (t.length > width) { out.fill(0x23); return out; }
+  for (let i = 0; i < t.length; i++) out[width - t.length + i] = t.charCodeAt(i);
+  return out;
+}
+function buildDbf(fields, attrsList) {
+  const F = fields.length, N = attrsList.length;
+  const hlen = 32 + 32 * F + 1;
+  const rlen = 1 + fields.reduce((a, f) => a + f[2], 0);
+  const buf = new Uint8Array(hlen + N * rlen + 1);
+  const dv = new DataView(buf.buffer);
+  const now = new Date();
+  buf[0] = 0x03; buf[1] = now.getFullYear() % 100;
+  buf[2] = now.getMonth() + 1; buf[3] = now.getDate();
+  dv.setUint32(4, N, true); dv.setUint16(8, hlen, true); dv.setUint16(10, rlen, true);
+  for (let i = 0; i < F; i++) {
+    const [name, ftype, width, dec] = fields[i];
+    const off = 32 + 32 * i;
+    for (let j = 0; j < name.length; j++) buf[off + j] = name.charCodeAt(j);
+    buf[off + 11] = ftype.charCodeAt(0);
+    buf[off + 16] = width; buf[off + 17] = dec;
+  }
+  buf[hlen - 1] = 0x0D;
+  let pos = hlen;
+  for (const attrs of attrsList) {
+    buf[pos++] = 0x20;
+    for (const [name, ftype, width, dec] of fields) {
+      buf.set(dbfFieldBytes(attrs[name], ftype, width, dec), pos);
+      pos += width;
+    }
+  }
+  buf[pos] = 0x1A;
+  return buf;
+}
+function buildShpShx(features, shapeType) {
+  const recs = [];
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (const f of features) {
+    let content, b;
+    if (f.kind === 'Point') {
+      const x = f.c[0], y = f.c[1];
+      b = [x, y, x, y];
+      content = new Uint8Array(20);
+      const dv = new DataView(content.buffer);
+      dv.setInt32(0, 1, true); dv.setFloat64(4, x, true); dv.setFloat64(12, y, true);
+    } else {
+      const parts = f.parts.filter(p => p && p.length);
+      let n = 0; for (const p of parts) n += p.length;
+      if (!n) continue;
+      b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const p of parts) for (const q of p) {
+        if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1];
+        if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1];
+      }
+      content = new Uint8Array(44 + 4 * parts.length + 16 * n);
+      const dv = new DataView(content.buffer);
+      dv.setInt32(0, 3, true);
+      dv.setFloat64(4, b[0], true); dv.setFloat64(12, b[1], true);
+      dv.setFloat64(20, b[2], true); dv.setFloat64(28, b[3], true);
+      dv.setInt32(36, parts.length, true); dv.setInt32(40, n, true);
+      let off = 44, acc = 0;
+      for (const p of parts) { dv.setInt32(off, acc, true); off += 4; acc += p.length; }
+      for (const p of parts) for (const q of p) {
+        dv.setFloat64(off, q[0], true); off += 8;
+        dv.setFloat64(off, q[1], true); off += 8;
+      }
+    }
+    recs.push({ content, b });
+    minx = Math.min(minx, b[0]); miny = Math.min(miny, b[1]);
+    maxx = Math.max(maxx, b[2]); maxy = Math.max(maxy, b[3]);
+  }
+  if (!recs.length) { minx = miny = maxx = maxy = 0; }
+  const n = recs.length;
+  const shp = new Uint8Array(100 + n * 8 + recs.reduce((a, r) => a + r.content.length, 0));
+  const shx = new Uint8Array(100 + n * 8);
+  function hdr(buf, fileWords) {
+    const dv = new DataView(buf.buffer);
+    dv.setInt32(0, 9994, false);
+    dv.setInt32(24, fileWords, false);
+    dv.setInt32(32, 1000, true);
+    dv.setInt32(36, shapeType, true);
+    dv.setFloat64(40, minx, true); dv.setFloat64(48, miny, true);
+    dv.setFloat64(56, maxx, true); dv.setFloat64(64, maxy, true);
+  }
+  hdr(shp, shp.length / 2); hdr(shx, shx.length / 2);
+  const sdv = new DataView(shp.buffer), xdv = new DataView(shx.buffer);
+  let pos = 100, offsetWords = 50;
+  for (let i = 0; i < n; i++) {
+    const cw = recs[i].content.length / 2;
+    sdv.setInt32(pos, i + 1, false); sdv.setInt32(pos + 4, cw, false);
+    shp.set(recs[i].content, pos + 8);
+    xdv.setInt32(100 + i * 8, offsetWords, false);
+    xdv.setInt32(100 + i * 8 + 4, cw, false);
+    pos += 8 + recs[i].content.length; offsetWords += 4 + cw;
+  }
+  return [shp, shx];
+}
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+async function zipFiles(files, compress) {
+  const enc = new TextEncoder();
+  const canDeflate = compress && typeof CompressionStream !== 'undefined';
+  const now = new Date();
+  const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+  const dosDate = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), raw = f.data, crc = crc32(raw);
+    let data = raw, method = 0;
+    if (canDeflate) {
+      try {
+        const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        const packed = new Uint8Array(await new Response(stream).arrayBuffer());
+        if (packed.length < raw.length) { data = packed; method = 8; }
+      } catch (e) { /* keep store mode */ }
+    }
+    const lh = new Uint8Array(30 + name.length);
+    const ldv = new DataView(lh.buffer);
+    ldv.setUint32(0, 0x04034b50, true); ldv.setUint16(4, 20, true); ldv.setUint16(6, 0x0800, true);
+    ldv.setUint16(8, method, true); ldv.setUint16(10, dosTime, true); ldv.setUint16(12, dosDate, true);
+    ldv.setUint32(14, crc, true); ldv.setUint32(18, data.length, true); ldv.setUint32(22, raw.length, true);
+    ldv.setUint16(26, name.length, true); ldv.setUint16(28, 0, true);
+    lh.set(name, 30);
+    const ch = new Uint8Array(46 + name.length);
+    const cdv = new DataView(ch.buffer);
+    cdv.setUint32(0, 0x02014b50, true); cdv.setUint16(4, 20, true); cdv.setUint16(6, 20, true);
+    cdv.setUint16(8, 0x0800, true); cdv.setUint16(10, method, true);
+    cdv.setUint16(12, dosTime, true); cdv.setUint16(14, dosDate, true);
+    cdv.setUint32(16, crc, true); cdv.setUint32(20, data.length, true); cdv.setUint32(24, raw.length, true);
+    cdv.setUint16(28, name.length, true); cdv.setUint16(30, 0, true); cdv.setUint16(32, 0, true);
+    cdv.setUint16(34, 0, true); cdv.setUint16(36, 0, true); cdv.setUint32(38, 0, true);
+    cdv.setUint32(42, offset, true);
+    ch.set(name, 46);
+    locals.push(lh, data); centrals.push(ch);
+    offset += lh.length + data.length;
+  }
+  const centralSize = centrals.reduce((a, c) => a + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const edv = new DataView(eocd.buffer);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(8, files.length, true); edv.setUint16(10, files.length, true);
+  edv.setUint32(12, centralSize, true); edv.setUint32(16, offset, true);
+  return new Blob([...locals, ...centrals, eocd], {type:'application/zip'});
+}
+function zipStore(files) { return zipFiles(files, false); }
+async function downloadShapefile(allYears) {
+  const { years, layers } = exportLayers(allYears);
+  const enc = new TextEncoder();
+  const files = [];
+  for (const name of Object.keys(layers)) {
+    const spec = SHP_SPECS[name];
+    const items = layers[name].filter(it => spec.type === 1
+      ? (it.geometry.type === 'Point' && it.geometry.coordinates.length >= 2)
+      : (it.geometry.coordinates.some(p => p && p.length)));
+    const geoms = items.map(it => spec.type === 1
+      ? { kind:'Point', c:it.geometry.coordinates }
+      : { kind:'PolyLine', parts:it.geometry.coordinates });
+    const [shp, shx] = buildShpShx(geoms, spec.type);
+    const dbf = buildDbf(spec.fields, items.map(it => it.attrs));
+    files.push({name: name + '.shp', data: shp}, {name: name + '.shx', data: shx},
+      {name: name + '.dbf', data: dbf}, {name: name + '.prj', data: enc.encode(WGS84_PRJ)},
+      {name: name + '.cpg', data: enc.encode('UTF-8')});
+  }
+  files.push({name:'README.txt', data: enc.encode(
+    'China Provincial Power Grid Map - Shapefile Export\nCRS: WGS 84 / EPSG:4326\n' +
+    'DBF encoding: UTF-8 (.cpg)\nProvince: ' + DATA.province + '\nYears: ' + years.join(', ') + '\n')});
+  saveBlob(await zipFiles(files, true), DATA.province + '_输电网络_' + exportTag(allYears) + '_shp.zip');
+}
+function downloadCSV() {
+  const years = activeYears();
+  const head = 'year,first_year,line_key,voltage_kv,length_km,circuits,cables,line_time,name_osm,longitude,latitude\n';
+  const rows = [];
+  for (const y of years) for (const f of DATA.data[y].transmission) {
+    const c = f.c[0] && f.c[0][0] || [];
+    rows.push([y, firstYearOf(f), f.k||'', f.kv||'', f.km||'', f.cir||'', f.cab||'', f.lt||'', f.name||'', c[0]||'', c[1]||''].map(csvField).join(','));
+  }
+  saveBlob(new Blob(['\ufeff' + head + rows.join('\n')], {type:'text/csv;charset=utf-8'}),
+    DATA.province + '_输电线路_' + years.join('_') + '.csv');
+}
+document.getElementById('dl-btn').onclick = e => {
+  e.stopPropagation();
+  document.getElementById('dl-menu').classList.toggle('open');
+};
+document.querySelectorAll('#dl-menu button').forEach(b => b.onclick = () => {
+  const act = b.dataset.dl;
+  document.getElementById('dl-menu').classList.remove('open');
+  if (act === 'html') safeDownloadHtml();
+  if (act === 'geojson') downloadGeoJSON(false);
+  if (act === 'geojson-all') downloadGeoJSON(true);
+  if (act === 'shp') downloadShapefile(false);
+  if (act === 'shp-all') downloadShapefile(true);
+  if (act === 'csv') downloadCSV();
+});
+document.addEventListener('click', () => document.getElementById('dl-menu').classList.remove('open'));
+
+// ---------- Boot ----------
+if (typeof TMap === 'undefined') {
+  document.getElementById('tip').style.display = 'block';
+  document.getElementById('tip').textContent = '底图 SDK 未加载（需网络访问）；数据下载功能仍可用。';
+} else {
+  try { initMap(); }
+  catch (err) {
+    document.getElementById('tip').style.display = 'block';
+    document.getElementById('tip').textContent = '地图初始化失败：' + err.message;
+  }
+}
+</script>
+</body>
+</html>

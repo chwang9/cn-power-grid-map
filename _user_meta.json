@@ -1,0 +1,9 @@
+{
+  "name": "cn-power-grid-map",
+  "version": "2.0.0",
+  "versionSchema": 1,
+  "updatedAt": "2026-12-25",
+  "installedAt": 1798092377032,
+  "source": "userImport",
+  "description": "输入中国省份（如安徽省、安徽、Anhui），生成 2015/2020/2025 三期输电网络单文件交互式 HTML 卫星地图，含输电线路、变电站、发电厂与厂站连接线，支持演变着色、电压分级、统计与属性查询、指北针与图形比例尺；可下载 HTML、WGS84 GeoJSON、Shapefile ZIP 与 CSV。内置紧凑数据，开箱即用、无需联网或导入数据；可选导入完整原始 zip。另支持任意坐标 CSV 转为 WGS84 GeoJSON / SHP / CSV。纯 Python 标准库，腾讯地图合规代理底图。"
+}

@@ -1,0 +1,2 @@
+# cn-power-grid-map 仅依赖 Python 3 标准库（struct / zipfile / json / csv / math / argparse）
+# 无需安装第三方包，此文件仅作占位说明。

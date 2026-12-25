@@ -1,0 +1,6 @@
+interface:
+  display_name: "中国省级输电网络三期地图"
+  short_description: "输入省份生成 2015/2020/2025 输电网络 HTML 地图"
+  default_prompt: "Use $cn-power-grid-map to generate a provincial power grid HTML map for 2015, 2020 and 2025."
+policy:
+  allow_implicit_invocation: true

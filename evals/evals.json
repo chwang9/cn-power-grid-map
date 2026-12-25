@@ -1,0 +1,50 @@
+{
+  "skill": "cn-power-grid-map",
+  "needs_human_review": false,
+  "cases": [
+    {
+      "id": "happy-01",
+      "kind": "happy",
+      "prompt": "用 $cn-power-grid-map 生成安徽省 2015、2020、2025 三期输电网络 HTML 地图，并展示变电站与发电厂分布，支持下载。",
+      "trigger_expected": true,
+      "pass_criteria": [
+        "Generates a single-file HTML map plus WGS84 GeoJSON and CSV sidecars",
+        "Shows three-period evolution, voltage-graded substation symbols and color-coded plant symbols",
+        "Uses the compliant Tencent Maps GL JS proxy placeholders"
+      ],
+      "status": "not-run"
+    },
+    {
+      "id": "happy-02",
+      "kind": "happy",
+      "prompt": "用 $cn-power-grid-map 输出青海的输电网络地图到 D:/maps/，并按电压等级查看 2025 年线路。",
+      "trigger_expected": true,
+      "pass_criteria": [
+        "Resolves the short province name and honours --out",
+        "Renders single-year voltage-class view with matching legend counts"
+      ],
+      "status": "not-run"
+    },
+    {
+      "id": "edge-01",
+      "kind": "edge",
+      "prompt": "用 $cn-power-grid-map 生成中国台湾的输电网络地图，检查标题与导出文件中的地区表述是否规范。",
+      "trigger_expected": true,
+      "pass_criteria": [
+        "Resolves the province alias and displays 中国台湾 in title, filename and exports",
+        "Does not crash on boundary or empty data edge cases"
+      ],
+      "status": "not-run"
+    },
+    {
+      "id": "negative-01",
+      "kind": "mis-trigger",
+      "prompt": "解释一下 500 kV 与 220 kV 输电线路在电力系统中的技术区别，不需要生成地图。",
+      "trigger_expected": false,
+      "pass_criteria": [
+        "Answers the conceptual question directly without invoking this Skill or generating files"
+      ],
+      "status": "not-run"
+    }
+  ]
+}
